@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TM | Consola de Facturación Dinámica</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Montserrat', sans-serif; background-color: #050505; color: white; }
+        
+        /* Paleta de Lujo - TM */
+        .text-gold { color: #D4AF37; }
+        .bg-gold { background-color: #D4AF37; }
+        .border-gold { border-color: #D4AF37; }
+        
+        /* Inputs Panel Admin */
+        .input-dark { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(212, 175, 55, 0.2); color: white; transition: all 0.3s ease; }
+        .input-dark:focus { outline: none; border-color: #D4AF37; box-shadow: 0 0 10px rgba(212, 175, 55, 0.2); }
+        
+        /* Sello TM de Garantía */
+        .tm-seal {
+            width: 100px; height: 100px;
+            border: 3px solid #D4AF37;
+            border-radius: 50%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            position: relative;
+            transform: rotate(-15deg);
+            opacity: 0.8;
+        }
+        .tm-seal::before {
+            content: ''; position: absolute; inset: 4px; border: 1px dashed #D4AF37; border-radius: 50%;
+        }
+
+        /* Configuración de Impresión (Exportar a PDF) */
+        @media print {
+            body { background-color: white; }
+            .hide-on-print { display: none !important; }
+            .print-area { 
+                width: 100% !important; 
+                max-width: 100% !important; 
+                box-shadow: none !important; 
+                margin: 0 !important; 
+                padding: 0 !important;
+                border: none !important;
+            }
+            @page { margin: 0; size: A4 portrait; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row antialiased selection:bg-[#D4AF37] selection:text-black">
+
+    <aside class="w-full md:w-1/3 lg:w-1/4 bg-[#0a0a0a] border-r border-gold/20 h-screen overflow-y-auto p-6 hide-on-print flex flex-col">
+        <div class="mb-8 border-b border-gold/20 pb-4">
+            <h1 class="text-3xl font-black tracking-tighter text-white">TM<span class="text-gold">.</span></h1>
+            <p class="text-[10px] text-gold tracking-[0.3em] uppercase mt-1">Consola de Emisión</p>
+        </div>
+
+        <div class="space-y-5 flex-grow">
+            <div class="grid grid-cols-2 gap-3">
+                <div class="col-span-2">
+                    <label class="block text-[10px] text-gray-400 uppercase tracking-widest mb-1">Cliente / Empresa</label>
+                    <input type="text" id="in-cliente" class="w-full input-dark rounded px-3 py-2 text-sm" placeholder="Nombre del cliente..." oninput="updateInvoiceBase()">
+                </div>
+                <div>
+                    <label class="block text-[10px] text-gray-400 uppercase tracking-widest mb-1">Fecha</label>
+                    <input type="date" id="in-fecha" class="w-full input-dark rounded px-3 py-2 text-xs text-gray-300" onchange="updateInvoiceBase()">
+                </div>
+                <div>
+                    <label class="block text-[10px] text-gray-400 uppercase tracking-widest mb-1">Moneda</label>
+                    <select id="in-moneda" class="w-full input-dark rounded px-3 py-2 text-xs text-gray-300 [&>option]:text-black" onchange="renderItems()">
+                        <option value="COP">COP ($)</option>
+                        <option value="USD">USD ($)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="w-full h-px bg-white/5 my-4"></div>
+
+            <div class="border border-gold/30 bg-[#050505] p-4 rounded-lg relative">
+                <div class="absolute -top-2 left-4 bg-[#050505] px-2 text-[10px] text-gold uppercase tracking-widest font-bold">Agregar Concepto</div>
+                
+                <div class="space-y-3 mt-2">
+                    <div>
+                        <input type="text" id="item-desc" class="w-full input-dark rounded px-3 py-2 text-sm" placeholder="Ej: Seguridad SSL Anti-DDoS">
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="number" id="item-price" class="w-full input-dark rounded px-3 py-2 text-sm" placeholder="Precio (Ej: 150000)">
+                        <button onclick="addItem()" class="bg-gold text-black px-4 rounded font-bold hover:bg-white transition-colors">➕</button>
+                    </div>
+                </div>
+
+                <div id="admin-items-list" class="mt-4 space-y-2">
+                    </div>
+            </div>
+
+            <div>
+                <label class="block text-[10px] text-gold uppercase tracking-widest mb-1 flex items-center justify-between">
+                    Descuento Especial
+                    <span class="text-gray-500 text-[8px]">(Opcional)</span>
+                </label>
+                <input type="number" id="in-descuento" class="w-full input-dark rounded px-3 py-2 text-sm" placeholder="Monto a descontar (Ej: 50000)" oninput="renderItems()">
+            </div>
+
+            <div class="w-full h-px bg-white/5 my-4"></div>
+            
+            <div>
+                <label class="block text-[10px] text-gray-400 uppercase tracking-widest mb-1">Términos / Cuenta a Pagar</label>
+                <textarea id="in-notas" rows="4" class="w-full input-dark rounded px-3 py-2 text-xs text-gray-400 leading-relaxed" placeholder="Términos de pago..." oninput="updateInvoiceBase()">Cuenta Nequi/Bancolombia: 3146180655
+Términos: 50% para iniciar estructura, 50% al entregar servidor.
+Garantía TM: Código inquebrantable.</textarea>
+            </div>
+        </div>
+
+        <button onclick="generatePDF()" class="mt-8 w-full bg-gold text-black py-4 rounded font-bold uppercase tracking-widest text-xs hover:bg-white transition-colors duration-300 shadow-gold">
+            Generar PDF
+        </button>
+    </aside>
+
+    <main class="w-full md:w-2/3 lg:w-3/4 bg-gray-200 h-screen overflow-y-auto p-4 md:p-10 flex justify-center print-area">
+        
+        <div class="bg-white text-black w-full max-w-4xl min-h-[1056px] shadow-2xl p-12 md:p-20 relative flex flex-col print-area">
+            
+            <div class="absolute top-0 left-0 w-full h-3 bg-gradient-to-r from-[#D4AF37] via-[#B8860B] to-[#D4AF37]"></div>
+
+            <div class="flex justify-between items-start border-b-2 border-gray-100 pb-10 mb-10">
+                <div>
+                    <div class="text-6xl font-black tracking-tighter text-black mb-2">
+                        TM<span class="text-gold">.</span>
+                    </div>
+                    <p class="text-[10px] font-bold tracking-[0.4em] text-gray-400 uppercase">Firma de Ingeniería Web</p>
+                    <p class="text-xs text-gray-500 mt-4 font-light">
+                        Línea Directa: +57 3146180655<br>
+                        Desarrollo de Élite
+                    </p>
+                </div>
+                <div class="text-right">
+                    <h2 class="text-3xl font-black uppercase tracking-tighter text-gray-200 mb-2">Invoice</h2>
+                    <p class="text-sm font-bold text-black tracking-widest uppercase">Ref: <span id="out-ref" class="text-gold">#TM-8201</span></p>
+                    <p class="text-xs text-gray-500 mt-2 uppercase tracking-wider">Fecha: <span id="out-fecha" class="font-bold text-black">--/--/----</span></p>
+                </div>
+            </div>
+
+            <div class="mb-12">
+                <p class="text-[10px] font-bold tracking-[0.3em] text-gold uppercase mb-2">Facturado a:</p>
+                <h3 id="out-cliente" class="text-2xl font-black uppercase tracking-wide text-black border-l-4 border-gold pl-4">Nombre del Cliente</h3>
+            </div>
+
+            <div class="w-full flex-grow">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b-2 border-black">
+                            <th class="py-4 text-[10px] font-bold tracking-[0.3em] uppercase text-gray-400 w-3/4">Descripción del Concepto</th>
+                            <th class="py-4 text-[10px] font-bold tracking-[0.3em] uppercase text-gray-400 text-right w-1/4">Inversión</th>
+                        </tr>
+                    </thead>
+                    <tbody id="out-items-body">
+                        <tr>
+                            <td class="py-6 pr-4 italic text-gray-400 text-sm">Añade conceptos desde el panel de control...</td>
+                            <td></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-12 flex justify-between items-end border-t-2 border-black pt-8">
+                <div class="w-1/2">
+                    <p class="text-[10px] font-bold tracking-[0.3em] text-gray-400 uppercase mb-2">Términos e Instrucciones:</p>
+                    <p id="out-notas" class="text-xs text-gray-500 font-light whitespace-pre-wrap leading-relaxed"></p>
+                </div>
+                
+                <div class="text-right">
+                    <div id="out-subtotal-container" class="hidden mb-2">
+                        <p class="text-[9px] font-bold tracking-[0.3em] text-gray-400 uppercase mb-1">Subtotal</p>
+                        <p id="out-subtotal" class="text-lg font-bold text-gray-400 line-through">$ 0.00</p>
+                    </div>
+                    
+                    <div id="out-discount-container" class="hidden mb-4">
+                        <p class="text-[9px] font-bold tracking-[0.3em] text-[#2c7a3f] uppercase mb-1">Descuento Especial</p>
+                        <p id="out-discount" class="text-lg font-black text-[#2c7a3f] tracking-tight">- $ 0.00</p>
+                    </div>
+
+                    <p class="text-[10px] font-bold tracking-[0.3em] text-gold uppercase mb-1">Total a Pagar</p>
+                    <p id="out-total" class="text-4xl font-black text-black tracking-tighter">$ 0.00</p>
+                </div>
+            </div>
+
+            <div class="mt-20 flex justify-between items-center">
+                <div class="tm-seal">
+                    <span class="text-[8px] font-black uppercase tracking-widest text-black">TM Company</span>
+                    <span class="text-gold text-lg">✦</span>
+                    <span class="text-[6px] uppercase tracking-widest text-gray-500 mt-1">Official Seal</span>
+                </div>
+                <div class="text-right">
+                    <div class="w-40 h-px bg-black ml-auto mb-2"></div>
+                    <p class="text-xs font-bold uppercase tracking-widest text-black">Santi</p>
+                    <p class="text-[10px] uppercase tracking-[0.3em] text-gold">El Jefe / CEO</p>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // Array maestro que guarda los conceptos de la factura
+        let invoiceItems = [];
+
+        // Inicializar
+        window.onload = () => {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('in-fecha').value = today;
+            
+            const randomRef = Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('out-ref').innerText = `#TM-${randomRef}`;
+            
+            updateInvoiceBase();
+            
+            // Agregar un item de ejemplo al cargar para que no se vea vacío
+            document.getElementById('item-desc').value = "Arquitectura Base (HTML5 + Tailwind)";
+            document.getElementById('item-price').value = "450000";
+            addItem();
+        };
+
+        // Formatear Moneda
+        function formatMoney(amount, currency) {
+            return new Intl.NumberFormat('es-CO', { 
+                style: 'currency', 
+                currency: currency,
+                minimumFractionDigits: 0
+            }).format(amount);
+        }
+
+        // Agregar un Item a la factura
+        function addItem() {
+            const descInput = document.getElementById('item-desc');
+            const priceInput = document.getElementById('item-price');
+            
+            const desc = descInput.value.trim();
+            const price = parseFloat(priceInput.value);
+
+            if (desc === '' || isNaN(price)) {
+                alert("Jefe, debes ingresar una descripción y un precio válido.");
+                return;
+            }
+
+            // Agregar al array
+            invoiceItems.push({ desc: desc, price: price });
+
+            // Limpiar inputs
+            descInput.value = '';
+            priceInput.value = '';
+            descInput.focus();
+
+            // Renderizar todo de nuevo
+            renderItems();
+        }
+
+        // Eliminar un Item
+        function removeItem(index) {
+            invoiceItems.splice(index, 1);
+            renderItems();
+        }
+
+        // Actualizar tabla y totales (CON LÓGICA DE DESCUENTO)
+        function renderItems() {
+            const adminList = document.getElementById('admin-items-list');
+            const invoiceBody = document.getElementById('out-items-body');
+            const currency = document.getElementById('in-moneda').value;
+            
+            let subtotal = 0;
+
+            // Limpiar listas
+            adminList.innerHTML = '';
+            invoiceBody.innerHTML = '';
+
+            if(invoiceItems.length === 0) {
+                invoiceBody.innerHTML = `<tr><td class="py-6 pr-4 italic text-gray-400 text-sm">Añade conceptos desde el panel...</td><td></td></tr>`;
+                document.getElementById('out-total').innerText = formatMoney(0, currency);
+                document.getElementById('out-subtotal-container').classList.add('hidden');
+                document.getElementById('out-discount-container').classList.add('hidden');
+                return;
+            }
+
+            // Renderizar cada item y sumar subtotal
+            invoiceItems.forEach((item, index) => {
+                subtotal += item.price;
+                const priceFormatted = formatMoney(item.price, currency);
+
+                // 1. Agregar al Panel del Jefe
+                adminList.innerHTML += `
+                    <div class="flex justify-between items-center bg-white/5 border border-white/10 p-2 rounded">
+                        <div class="truncate pr-2 text-xs">
+                            <span class="font-bold text-white block truncate">${item.desc}</span>
+                            <span class="text-gold">${priceFormatted}</span>
+                        </div>
+                        <button onclick="removeItem(${index})" class="text-red-500 hover:text-red-400 text-xs px-2 py-1 bg-red-500/10 rounded">X</button>
+                    </div>
+                `;
+
+                // 2. Agregar a la Hoja del Cliente
+                invoiceBody.innerHTML += `
+                    <tr class="border-b border-gray-100">
+                        <td class="py-5 pr-4">
+                            <h4 class="text-sm font-bold text-black uppercase tracking-wide flex items-center">
+                                <span class="text-gold mr-2 text-lg">✦</span> ${item.desc}
+                            </h4>
+                        </td>
+                        <td class="py-5 text-right align-top">
+                            <span class="text-lg font-black tracking-tight text-black">${priceFormatted}</span>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            // Lógica del Descuento
+            const descInput = document.getElementById('in-descuento').value;
+            const descuento = descInput ? parseFloat(descInput) : 0;
+            
+            const totalFinal = Math.max(0, subtotal - descuento); // Evitar totales negativos
+
+            const subtotalContainer = document.getElementById('out-subtotal-container');
+            const discountContainer = document.getElementById('out-discount-container');
+
+            // Si hay descuento, mostrar los campos extra
+            if (descuento > 0) {
+                subtotalContainer.classList.remove('hidden');
+                discountContainer.classList.remove('hidden');
+                
+                document.getElementById('out-subtotal').innerText = formatMoney(subtotal, currency);
+                document.getElementById('out-discount').innerText = "- " + formatMoney(descuento, currency);
+            } else {
+                // Si no hay descuento, ocultarlos
+                subtotalContainer.classList.add('hidden');
+                discountContainer.classList.add('hidden');
+            }
+
+            // Mostrar el Total Final
+            document.getElementById('out-total').innerText = formatMoney(totalFinal, currency);
+        }
+
+        // Actualizar textos base (Cliente, Fecha, Notas)
+        function updateInvoiceBase() {
+            const cliente = document.getElementById('in-cliente').value || 'Nombre del Cliente';
+            const fecha = document.getElementById('in-fecha').value || '--/--/----';
+            const notas = document.getElementById('in-notas').value;
+
+            // Formatear Fecha visualmente
+            let fechaFormat = fecha;
+            if(fecha !== '--/--/----'){
+                const partes = fecha.split('-');
+                fechaFormat = `${partes[2]}/${partes[1]}/${partes[0]}`;
+            }
+
+            document.getElementById('out-cliente').innerText = cliente;
+            document.getElementById('out-fecha').innerText = fechaFormat;
+            document.getElementById('out-notas').innerText = notas;
+        }
+
+        // Función para exportar a PDF (Imprimir)
+        function generatePDF() {
+            if(invoiceItems.length === 0) {
+                alert("Jefe, la factura está vacía. Añade al menos un concepto.");
+                return;
+            }
+            window.print();
+        }
+    </script>
+</body>
+</html>
